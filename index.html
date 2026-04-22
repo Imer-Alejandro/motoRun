@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🚛 Camión vs Motoconchos</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;600;700&display=swap');
+
+  :root {
+    --yellow: #FFD600;
+    --red:    #FF2D2D;
+    --green:  #00E676;
+    --panel:  rgba(8,15,35,0.92);
+    --border: rgba(100,140,220,0.30);
+    --text:   #E8EEFF;
+    --muted:  #7a8fb0;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  html, body {
+    width:100%; height:100%;
+    background:#0d1528;
+    color:var(--text);
+    font-family:'Barlow',sans-serif;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:flex-start;
+    overflow:hidden;
+    user-select:none; touch-action:none;
+  }
+
+  #wrapper { display:flex; flex-direction:column; align-items:center; width:100%; height:100%; }
+
+  /* HUD */
+  #hud {
+    width:100%; display:flex; align-items:center; justify-content:space-around;
+    padding:5px 8px;
+    background:var(--panel);
+    border-bottom:1px solid var(--border);
+    backdrop-filter:blur(8px);
+    flex-shrink:0; z-index:5;
+  }
+  .hud-block { display:flex; flex-direction:column; align-items:center; gap:1px; }
+  .hud-label { font-size:clamp(7px,1.6vw,9px); letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); font-weight:700; }
+  .hud-value { font-family:'Bebas Neue',sans-serif; font-size:clamp(18px,4.5vw,26px); line-height:1; color:var(--yellow); }
+  .hud-value.green { color:var(--green); }
+
+  #health-bar-wrap { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  #health-pips     { display:flex; gap:3px; flex-wrap:wrap; justify-content:center; max-width:clamp(90px,38vw,170px); }
+  .pip {
+    width:clamp(9px,2.2vw,14px); height:clamp(9px,2.2vw,14px);
+    border-radius:3px; background:var(--red);
+    border:1px solid rgba(255,45,45,0.5); transition:all 0.2s;
+  }
+  .pip.empty { background:rgba(255,255,255,0.07); border-color:rgba(255,255,255,0.1); }
+
+  /* Music button */
+  #muteBtn {
+    background:none; border:none; cursor:pointer;
+    font-size:clamp(15px,3.5vw,20px); color:var(--yellow);
+    padding:3px 5px; line-height:1;
+    transition:opacity 0.2s;
+  }
+  #muteBtn:hover { opacity:0.7; }
+
+  /* Canvas wrap */
+  #canvas-wrap { position:relative; flex:1; width:100%; overflow:hidden; }
+  #gameCanvas  { display:block; cursor:none; touch-action:none; }
+
+  /* Footer */
+  #footer {
+    width:100%; text-align:center;
+    font-size:clamp(8px,1.8vw,10px); letter-spacing:1px;
+    color:var(--muted); text-transform:uppercase;
+    padding:4px 0;
+    background:var(--panel);
+    border-top:1px solid var(--border);
+    flex-shrink:0;
+  }
+
+  /* Overlay */
+  #overlay {
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    z-index:10; background:rgba(4,8,22,0.90);
+    backdrop-filter:blur(6px);
+  }
+  #overlay.hidden { display:none; }
+
+  .modal {
+    text-align:center; display:flex; flex-direction:column;
+    align-items:center; gap:clamp(10px,2.5vw,18px);
+    padding:clamp(18px,4.5vw,36px) clamp(22px,5.5vw,44px);
+    background:linear-gradient(160deg, rgba(12,22,55,0.98), rgba(8,14,38,0.98));
+    border:1px solid var(--border); border-radius:16px;
+    position:relative; width:min(380px,90vw);
+    box-shadow:0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(80,120,255,0.08);
+  }
+  .modal::before {
+    content:''; position:absolute; inset:-1px; border-radius:16px;
+    background:linear-gradient(135deg,rgba(255,214,0,0.15),transparent,rgba(80,140,255,0.10));
+    z-index:-1;
+  }
+  .modal-icon  { font-size:clamp(38px,9vw,60px); line-height:1; }
+  .modal-title {
+    font-family:'Bebas Neue',sans-serif;
+    font-size:clamp(30px,8.5vw,50px); line-height:1.05;
+    color:var(--yellow); letter-spacing:3px;
+  }
+  .modal-subtitle {
+    font-size:clamp(10px,2.3vw,12px); color:var(--muted);
+    letter-spacing:1px; text-transform:uppercase;
+    max-width:280px; line-height:1.7;
+  }
+  .legend { display:flex; gap:clamp(10px,3vw,20px); flex-wrap:wrap; justify-content:center; }
+  .legend-item { display:flex; align-items:center; gap:6px; font-size:clamp(10px,2.2vw,12px); color:var(--muted); }
+  .legend-icon { font-size:clamp(14px,3vw,18px); }
+
+  .stats-row {
+    display:flex; gap:clamp(14px,3.5vw,28px);
+    padding:10px 18px;
+    background:rgba(0,0,0,0.4); border-radius:8px;
+    border:1px solid var(--border);
+  }
+  .stat { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  .stat-label { font-size:clamp(7px,1.8vw,9px); letter-spacing:2px; color:var(--muted); text-transform:uppercase; }
+  .stat-val   { font-family:'Bebas Neue',sans-serif; font-size:clamp(20px,5.5vw,30px); color:var(--text); line-height:1; }
+
+  .btn {
+    padding:clamp(9px,2.2vw,13px) clamp(22px,5.5vw,38px);
+    font-family:'Bebas Neue',sans-serif; font-size:clamp(17px,4vw,21px);
+    letter-spacing:3px; background:var(--yellow); color:#000;
+    border:none; border-radius:7px; cursor:pointer;
+    box-shadow:0 4px 20px rgba(255,214,0,0.30);
+    touch-action:manipulation; transition:transform 0.1s,box-shadow 0.1s;
+  }
+  .btn:hover  { box-shadow:0 6px 28px rgba(255,214,0,0.45); }
+  .btn:active { transform:scale(0.95); }
+
+  @keyframes flash {
+    0%   { outline:3px solid var(--red); box-shadow:inset 0 0 50px rgba(255,45,45,0.5); }
+    100% { outline:0px solid transparent; box-shadow:none; }
+  }
+  .damage-flash { animation:flash 0.35s ease-out; }
+
+  @keyframes healFlash {
+    0%   { outline:3px solid var(--green); box-shadow:inset 0 0 50px rgba(0,230,118,0.4); }
+    100% { outline:0px solid transparent; box-shadow:none; }
+  }
+  .heal-flash { animation:healFlash 0.4s ease-out; }
+</style>
+</head>
+<body>
+<div id="wrapper">
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-block">
+      <span class="hud-label">Puntos</span>
+      <span class="hud-value" id="scoreDisplay">0</span>
+    </div>
+    <div id="health-bar-wrap">
+      <span class="hud-label">Vida</span>
+      <div id="health-pips"></div>
+    </div>
+    <div class="hud-block">
+      <span class="hud-label">Tiempo</span>
+      <span class="hud-value" id="timeDisplay">0:00</span>
+    </div>
+    <div class="hud-block">
+      <span class="hud-label">Oleada</span>
+      <span class="hud-value" id="waveDisplay">1</span>
+    </div>
+    <button id="muteBtn" title="Música">🎵</button>
+  </div>
+
+  <!-- Canvas -->
+  <div id="canvas-wrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Overlay / Modal -->
+    <div id="overlay">
+      <div class="modal">
+        <div class="modal-icon" id="overlayIcon">🚛</div>
+        <div class="modal-title" id="overlayTitle">CAMIÓN<br>VS MOTOCONCHOS</div>
+        <p class="modal-subtitle" id="overlaySubtitle">
+          Elimina los 🛵 motoconchos antes de que lleguen al camión.<br>
+          ¡Toca las 🚑 ambulancias para ganar vida!
+        </p>
+        <div class="legend">
+          <div class="legend-item"><span class="legend-icon">🛵</span><span>−1 Vida</span></div>
+          <div class="legend-item"><span class="legend-icon">🚑</span><span>+1 Vida</span></div>
+        </div>
+        <div class="stats-row" id="statsRow" style="display:none">
+          <div class="stat"><span class="stat-label">Puntos</span><span class="stat-val" id="finalScore">0</span></div>
+          <div class="stat"><span class="stat-label">Tiempo</span><span class="stat-val" id="finalTime">0:00</span></div>
+          <div class="stat"><span class="stat-label">Oleada</span><span class="stat-val" id="finalWave">1</span></div>
+        </div>
+        <button class="btn" id="startBtn">JUGAR</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer">· Toca 🛵 para eliminar · Toca 🚑 para curar</div>
+</div>
+
+<script>
+'use strict';
+// ═══════════════════════════════════════════════════
+//  CANVAS & RESIZE
+// ═══════════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+let W, H, TX, TY, SCALE;
+let parkCanvas = null;
+
+function resizeCanvas() {
+  const wrap = document.getElementById('canvas-wrap');
+  W = wrap.clientWidth;
+  H = wrap.clientHeight;
+  canvas.width  = W;
+  canvas.height = H;
+  TX = W / 2;
+  TY = H / 2;
+  SCALE = Math.min(W, H) / 500;
+  buildPark();
+}
+window.addEventListener('resize', resizeCanvas);
+
+function clamp(mn, mx, v) { return Math.min(mx, Math.max(mn, v)); }
+function rnd(a, b)        { return a + Math.random() * (b - a); }
+
+// ═══════════════════════════════════════════════════
+//  AUDIO CONTEXT
+// ═══════════════════════════════════════════════════
+let audioCtx = null;
+function ac() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// ═══════════════════════════════════════════════════
+//  MÚSICA DE FONDO AMBIENT
+// ═══════════════════════════════════════════════════
+let bgStarted = false;
+let bgMuted   = false;
+let bgMaster  = null;
+let bgTimer1  = null;
+let bgTimer2  = null;
+
+function startBgMusic() {
+  if (bgStarted) return;
+  bgStarted = true;
+  const a = ac();
+  bgMaster = a.createGain();
+  bgMaster.gain.setValueAtTime(0, a.currentTime);
+  bgMaster.gain.linearRampToValueAtTime(0.07, a.currentTime + 2.5);
+  bgMaster.connect(a.destination);
+
+  // Reverb simple
+  const convLen = a.sampleRate * 3;
+  const buf = a.createBuffer(2, convLen, a.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < convLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / convLen, 2.4);
+  }
+  const conv = a.createConvolver(); conv.buffer = buf;
+  const convG = a.createGain(); convG.gain.value = 0.28;
+  conv.connect(convG); convG.connect(bgMaster);
+
+  // Melodía pentatónica (Do mayor)
+  const scale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33];
+  const seq   = [0, 2, 4, 6, 5, 3, 1, 4, 2, 5, 3, 6, 0, 4, 2, 3];
+  let idx = 0;
+
+  function noteLoop() {
+    if (!bgStarted) return;
+    const f = scale[seq[idx++ % seq.length]];
+    const t = a.currentTime;
+    const dur = 1.1 + Math.random() * 0.7;
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    o.connect(g);
+    g.connect(bgMaster);
+    g.connect(conv);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.38, t + 0.12);
+    g.gain.setValueAtTime(0.38, t + dur * 0.65);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    o.start(t); o.stop(t + dur + 0.05);
+
+    // Harmónico suave
+    const o2 = a.createOscillator();
+    const g2 = a.createGain();
+    o2.type = 'triangle'; o2.frequency.value = f * 2;
+    o2.connect(g2); g2.connect(bgMaster);
+    g2.gain.setValueAtTime(0, t);
+    g2.gain.linearRampToValueAtTime(0.07, t + 0.18);
+    g2.gain.linearRampToValueAtTime(0, t + dur);
+    o2.start(t); o2.stop(t + dur + 0.05);
+
+    bgTimer1 = setTimeout(noteLoop, (dur * 0.68 + Math.random() * 0.25) * 1000);
+  }
+
+  // Pad de acorde (drone)
+  function padLoop() {
+    if (!bgStarted) return;
+    [130.81, 196.00, 261.63].forEach((f, i) => {
+      const o = a.createOscillator();
+      const g = a.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      o.connect(g); g.connect(bgMaster); g.connect(conv);
+      const s = a.currentTime + i * 0.04;
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(0.10, s + 1.8);
+      g.gain.setValueAtTime(0.10, s + 5.5);
+      g.gain.linearRampToValueAtTime(0, s + 7.5);
+      o.start(s); o.stop(s + 8);
+    });
+    bgTimer2 = setTimeout(padLoop, 7200 + Math.random() * 1000);
+  }
+
+  noteLoop();
+  padLoop();
+}
+
+function toggleMusic() {
+  bgMuted = !bgMuted;
+  if (bgMaster) {
+    const a = ac();
+    bgMaster.gain.cancelScheduledValues(a.currentTime);
+    bgMaster.gain.setValueAtTime(bgMaster.gain.value, a.currentTime);
+    bgMaster.gain.linearRampToValueAtTime(bgMuted ? 0 : 0.07, a.currentTime + 0.4);
+  }
+  document.getElementById('muteBtn').textContent = bgMuted ? '🔇' : '🎵';
+}
+document.getElementById('muteBtn').addEventListener('click', toggleMusic);
+
+// ═══════════════════════════════════════════════════
+//  SFX
+// ═══════════════════════════════════════════════════
+function sfxKill() {
+  const a = ac(), t = a.currentTime;
+  const o = a.createOscillator(), g = a.createGain();
+  o.connect(g); g.connect(a.destination);
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(700, t);
+  o.frequency.exponentialRampToValueAtTime(80, t + 0.18);
+  g.gain.setValueAtTime(0.28, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  o.start(t); o.stop(t + 0.2);
+}
+
+function sfxHurt() {
+  const a = ac(), t = a.currentTime;
+  const o = a.createOscillator(), g = a.createGain();
+  o.connect(g); g.connect(a.destination);
+  o.type = 'square';
+  o.frequency.setValueAtTime(200, t);
+  o.frequency.exponentialRampToValueAtTime(40, t + 0.28);
+  g.gain.setValueAtTime(0.4, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+  o.start(t); o.stop(t + 0.3);
+}
+
+function sfxHeal() {
+  const a = ac();
+  [400, 520, 660].forEach((f, i) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.type = 'sine'; o.frequency.value = f;
+    const s = a.currentTime + i * 0.09;
+    g.gain.setValueAtTime(0.18, s);
+    g.gain.exponentialRampToValueAtTime(0.001, s + 0.22);
+    o.start(s); o.stop(s + 0.25);
+  });
+}
+
+function sfxWaveUp() {
+  const a = ac();
+  [320, 440, 660].forEach((f, i) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.type = 'sine'; o.frequency.value = f;
+    const s = a.currentTime + i * 0.11;
+    g.gain.setValueAtTime(0.15, s);
+    g.gain.exponentialRampToValueAtTime(0.001, s + 0.22);
+    o.start(s); o.stop(s + 0.25);
+  });
+}
+
+function sfxGameOver() {
+  const a = ac();
+  [380, 280, 190, 110].forEach((f, i) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.type = 'triangle'; o.frequency.value = f;
+    const s = a.currentTime + i * 0.2;
+    g.gain.setValueAtTime(0.26, s);
+    g.gain.exponentialRampToValueAtTime(0.001, s + 0.38);
+    o.start(s); o.stop(s + 0.4);
+  });
+}
+
+// ═══════════════════════════════════════════════════
+//  DECORACIONES DE FONDO FIJAS
+// ═══════════════════════════════════════════════════
+const BG_PEOPLE = [
+  {rx:.04,ry:.56,icon:'🎥'},{rx:.09,ry:.44,icon:'📹'},
+  {rx:.06,ry:.69,icon:'🎥'},{rx:.13,ry:.77,icon:'📹'},
+  {rx:.91,ry:.53,icon:'🎥'},{rx:.86,ry:.42,icon:'📹'},
+  {rx:.93,ry:.71,icon:'🎥'},
+  {rx:.19,ry:.49,icon:'👮'},{rx:.83,ry:.49,icon:'👮‍♀️'},
+  {rx:.11,ry:.62,icon:'👮'},{rx:.89,ry:.64,icon:'👮‍♀️'},
+  {rx:.23,ry:.28,icon:'👮'},{rx:.79,ry:.28,icon:'👮'},
+  {rx:.31,ry:.78,icon:'👨‍⚖️'},{rx:.69,ry:.78,icon:'👩‍⚖️'},
+  {rx:.26,ry:.89,icon:'💼'},{rx:.76,ry:.89,icon:'📋'},
+];
+
+const PARKING_CARS = [
+  {rx:.07,ry:.26},{rx:.17,ry:.21},{rx:.80,ry:.26},{rx:.90,ry:.21},
+  {rx:.04,ry:.33},{rx:.93,ry:.33},
+];
+const CAR_ICONS = ['🚗','🚙','🚘','🚔'];
+
+// ═══════════════════════════════════════════════════
+//  CONSTRUCCIÓN DEL FONDO (parqueo + palacio)
+// ═══════════════════════════════════════════════════
+function buildPark() {
+  parkCanvas = document.createElement('canvas');
+  parkCanvas.width  = W;
+  parkCanvas.height = H;
+  const pc = parkCanvas.getContext('2d');
+  const skyH = H * 0.40;
+
+  // ─ CIELO ─
+  const sky = pc.createLinearGradient(0, 0, 0, skyH);
+  sky.addColorStop(0, '#b0c8e8');
+  sky.addColorStop(1, '#d4e4f4');
+  pc.fillStyle = sky;
+  pc.fillRect(0, 0, W, skyH);
+
+  // nubes
+  pc.fillStyle = 'rgba(255,255,255,0.65)';
+  [[.12,.06,38],[.38,.03,52],[.62,.08,42],[.87,.04,35]].forEach(([rx,ry,r]) => {
+    const cx = rx*W, cy = ry*H, rs = r*SCALE;
+    pc.beginPath(); pc.ellipse(cx,      cy,      rs,     rs*0.45, 0, 0, Math.PI*2); pc.fill();
+    pc.beginPath(); pc.ellipse(cx-rs*.5,cy+rs*.2,rs*.65, rs*0.38, 0, 0, Math.PI*2); pc.fill();
+    pc.beginPath(); pc.ellipse(cx+rs*.5,cy+rs*.2,rs*.55, rs*0.33, 0, 0, Math.PI*2); pc.fill();
+  });
+
+  // ─ PALACIO DE JUSTICIA ─
+  const bW = W * 0.52, bH = H * 0.29;
+  const bX = (W - bW) / 2, bY = skyH - bH;
+
+  // sombra edificio
+  pc.fillStyle = 'rgba(0,0,0,0.14)';
+  pc.fillRect(bX + 6, bY + 6, bW, bH);
+
+  // cuerpo principal
+  const bGrad = pc.createLinearGradient(bX, bY, bX + bW, bY + bH);
+  bGrad.addColorStop(0, '#ede3cc');
+  bGrad.addColorStop(0.5, '#f5ecd8');
+  bGrad.addColorStop(1, '#d8cdb0');
+  pc.fillStyle = bGrad;
+  pc.fillRect(bX, bY, bW, bH);
+
+  // columnas
+  const nCols = 9;
+  for (let i = 0; i < nCols; i++) {
+    const cx = bX + bW * (0.06 + i * 0.88 / (nCols - 1));
+    const cw = bW * 0.055;
+    pc.fillStyle = '#ddd3b5';
+    pc.fillRect(cx - cw / 2, bY + bH * 0.14, cw, bH * 0.86);
+    pc.fillStyle = '#bfb090';
+    pc.fillRect(cx - cw * 0.7, bY + bH * 0.10, cw * 1.4, bH * 0.055);
+  }
+
+  // frontispicio triangular
+  pc.fillStyle = '#d8ceaa';
+  pc.beginPath();
+  pc.moveTo(bX + bW * 0.14, bY + bH * 0.13);
+  pc.lineTo(bX + bW * 0.50, bY - bH * 0.14);
+  pc.lineTo(bX + bW * 0.86, bY + bH * 0.13);
+  pc.closePath(); pc.fill();
+  pc.strokeStyle = '#aa9e78'; pc.lineWidth = 1.5; pc.stroke();
+
+  // balanza en el frontispicio
+  pc.font = `${clamp(11,20,16*SCALE)}px serif`;
+  pc.textAlign = 'center'; pc.textBaseline = 'middle';
+  pc.fillText('⚖️', bX + bW * 0.50, bY - bH * 0.02);
+
+  // ventanas
+  pc.fillStyle = '#6a8fae';
+  [0.20,0.33,0.50,0.67,0.80].forEach(rx => {
+    const ww = bW * 0.055, wh = bH * 0.17;
+    pc.fillRect(bX + bW * rx - ww / 2, bY + bH * 0.34, ww, wh);
+    pc.strokeStyle = 'rgba(255,255,255,0.25)'; pc.lineWidth = 0.8;
+    pc.strokeRect(bX + bW * rx - ww / 2, bY + bH * 0.34, ww, wh);
+  });
+
+  // puerta arco
+  const dw = bW * 0.09, dh = bH * 0.37;
+  const dx = bX + bW * 0.5 - dw / 2, dy = bY + bH * 0.63;
+  pc.fillStyle = '#4a2e10';
+  pc.beginPath();
+  pc.moveTo(dx, dy + dh);
+  pc.lineTo(dx, dy + dh * 0.22);
+  pc.quadraticCurveTo(dx + dw / 2, dy - dh * 0.08, dx + dw, dy + dh * 0.22);
+  pc.lineTo(dx + dw, dy + dh);
+  pc.closePath(); pc.fill();
+
+  // escalera
+  const sw = bW * 0.26, sx = bX + bW * 0.5 - sw / 2;
+  for (let s = 0; s < 4; s++) {
+    pc.fillStyle = `rgba(195,183,150,${0.7 + s * 0.07})`;
+    pc.fillRect(sx + s * sw * 0.05, bY + bH + s * 3 * SCALE, sw * (1 - s * 0.1), 4 * SCALE);
+  }
+
+  // letrero palacio
+  pc.fillStyle = 'rgba(40,25,8,0.82)';
+  pc.fillRect(bX + bW * 0.27, bY + bH * 0.56, bW * 0.46, bH * 0.105);
+  pc.fillStyle = '#f0e0b0';
+  pc.font = `bold ${clamp(5,10,8*SCALE)}px 'Barlow',sans-serif`;
+  pc.textAlign = 'center'; pc.textBaseline = 'middle';
+  pc.fillText('', bX + bW * 0.50, bY + bH * 0.615);
+
+  // bandera
+  const fp = {x: bX + bW * 0.5, y: bY - bH * 0.26};
+  pc.strokeStyle = '#999'; pc.lineWidth = 1.5;
+  pc.beginPath(); pc.moveTo(fp.x, fp.y); pc.lineTo(fp.x, fp.y - 22 * SCALE); pc.stroke();
+  pc.fillStyle = '#002D62';
+  pc.fillRect(fp.x, fp.y - 22 * SCALE, 13 * SCALE, 7.5 * SCALE);
+  pc.fillStyle = '#CE1126';
+  pc.fillRect(fp.x, fp.y - 14.5 * SCALE, 13 * SCALE, 7.5 * SCALE);
+
+  // ─ ÁRBOLES A AMBOS LADOS DEL PALACIO ─
+  [[bX - 24*SCALE, bY + bH*0.55],[bX - 42*SCALE, bY + bH*0.25],
+   [bX + bW + 18*SCALE, bY + bH*0.5],[bX + bW + 38*SCALE, bY + bH*0.2]].forEach(([tx,ty]) => {
+    pc.font = `${clamp(18,32,26*SCALE)}px serif`;
+    pc.textAlign = 'center'; pc.textBaseline = 'middle';
+    pc.fillText('🌳', tx, ty);
+  });
+
+  // ─ ASFALTO DEL PARQUEO ─
+  const asph = pc.createLinearGradient(0, skyH, 0, H);
+  asph.addColorStop(0, '#484848');
+  asph.addColorStop(0.4, '#3a3a3a');
+  asph.addColorStop(1,   '#282828');
+  pc.fillStyle = asph;
+  pc.fillRect(0, skyH, W, H - skyH);
+
+  // línea de separación cielo-asfalto
+  pc.fillStyle = '#555';
+  pc.fillRect(0, skyH - 3, W, 3);
+
+  // ─ LÍNEAS DE CAJONES ─
+  const slotW = W / 10;
+  // franjas horizontales de cajones (arriba e abajo del área de juego)
+  const rowT = skyH + (H - skyH) * 0.10;
+  const rowB = skyH + (H - skyH) * 0.85;
+  pc.strokeStyle = 'rgba(255,255,255,0.22)';
+  pc.lineWidth = 1.2;
+  pc.setLineDash([]);
+  pc.beginPath(); pc.moveTo(0, rowT); pc.lineTo(W, rowT); pc.stroke();
+  pc.beginPath(); pc.moveTo(0, rowB); pc.lineTo(W, rowB); pc.stroke();
+
+  // franjas amarillas
+  pc.strokeStyle = 'rgba(255,210,0,0.30)';
+  pc.lineWidth = 2;
+  pc.setLineDash([14 * SCALE, 9 * SCALE]);
+  pc.beginPath(); pc.moveTo(0, rowT + 2); pc.lineTo(W, rowT + 2); pc.stroke();
+  pc.beginPath(); pc.moveTo(0, rowB - 2); pc.lineTo(W, rowB - 2); pc.stroke();
+  pc.setLineDash([]);
+
+  // divisores verticales cajones
+  pc.strokeStyle = 'rgba(255,255,255,0.18)';
+  pc.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const lx = i * slotW;
+    pc.beginPath(); pc.moveTo(lx, skyH);  pc.lineTo(lx, rowT); pc.stroke();
+    pc.beginPath(); pc.moveTo(lx, rowB);  pc.lineTo(lx, H);    pc.stroke();
+  }
+
+  // ─ HALO CENTRAL (zona de juego) ─
+  const halo = pc.createRadialGradient(TX, TY, 0, TX, TY, Math.min(W, H) * 0.44);
+  halo.addColorStop(0, 'rgba(70,60,50,0.45)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  pc.fillStyle = halo;
+  pc.fillRect(0, skyH, W, H - skyH);
+
+  // ─ AUTOS EN CAJONES ─
+  PARKING_CARS.forEach((c, i) => {
+    const cx = c.rx * W, cy = c.ry * H;
+    if (cy > skyH) {
+      pc.font = `${clamp(14,22,18*SCALE)}px serif`;
+      pc.textAlign = 'center'; pc.textBaseline = 'middle';
+      pc.fillText(CAR_ICONS[i % CAR_ICONS.length], cx, cy);
+    }
+  });
+
+  // ─ FAROLAS ─
+  [{rx:.14,ry:.50},{rx:.86,ry:.50},{rx:.50,ry:.48}].forEach(p => {
+    const px = p.rx * W, py = p.ry * H;
+    if (py < skyH) return;
+    pc.strokeStyle = '#5a5a5a'; pc.lineWidth = 2 * SCALE;
+    pc.beginPath(); pc.moveTo(px, py); pc.lineTo(px, py - 28 * SCALE); pc.stroke();
+    pc.font = `${clamp(9,16,13*SCALE)}px serif`;
+    pc.textAlign = 'center'; pc.textBaseline = 'middle';
+    pc.fillText('💡', px, py - 30 * SCALE);
+    const gh = pc.createRadialGradient(px, py - 10 * SCALE, 0, px, py - 10 * SCALE, 40 * SCALE);
+    gh.addColorStop(0, 'rgba(255,230,100,0.09)');
+    gh.addColorStop(1, 'rgba(255,230,100,0)');
+    pc.fillStyle = gh;
+    pc.beginPath(); pc.arc(px, py - 10 * SCALE, 40 * SCALE, 0, Math.PI * 2); pc.fill();
+  });
+
+  // ─ PERSONAJES DE FONDO ─
+  BG_PEOPLE.forEach(p => {
+    const px = p.rx * W, py = p.ry * H;
+    pc.save();
+    pc.globalAlpha = 0.68;
+    pc.font = `${clamp(13,24,19*SCALE)}px serif`;
+    pc.textAlign = 'center'; pc.textBaseline = 'middle';
+    pc.fillText(p.icon, px, py);
+    pc.restore();
+  });
+
+  // señal P
+  pc.fillStyle = '#002288';
+  pc.fillRect(W * 0.02, skyH + 5, 22 * SCALE, 13 * SCALE);
+  pc.fillStyle = '#fff';
+  pc.font = `bold ${clamp(7,12,10*SCALE)}px sans-serif`;
+  pc.textAlign = 'center'; pc.textBaseline = 'middle';
+  pc.fillText('P', W * 0.02 + 11 * SCALE, skyH + 11.5);
+}
+
+// ═══════════════════════════════════════════════════
+//  CONSTANTES DEL JUEGO
+// ═══════════════════════════════════════════════════
+const MAX_HP          = 10;
+const BASE_SPEED      = 1.3;
+const SPEED_SCALE     = 0.25;
+const BASE_INTERVAL   = 1800;
+const MIN_INTERVAL    = 340;
+const DIFFICULTY_TICK = 8000;
+// Ambulancia: probabilidad de spawn, intervalo mínimo entre ambulancias
+const AMBU_CHANCE     = 0.10;   // 10% chance en cada ciclo de spawn
+const AMBU_MIN_GAP    = 12000;  // mínimo 12s entre ambulancias
+
+const truckR = () => 38 * SCALE;
+const enemyR = () => 20 * SCALE;
+const hitR   = () => enemyR() + 8 * SCALE;
+
+// ═══════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════
+let state = {};
+function freshState() {
+  return {
+    running:false, hp:MAX_HP, score:0, elapsed:0,
+    wave:1, spawnInterval:BASE_INTERVAL, speedLevel:0,
+    enemies:[], particles:[],
+    lastSpawn:0, lastDiff:0, lastFrame:0, animId:null,
+    lastAmbu: -AMBU_MIN_GAP,  // permite spawn inmediato al inicio
+  };
+}
+state = freshState();
+
+// ═══════════════════════════════════════════════════
+//  INPUT
+// ═══════════════════════════════════════════════════
+const mouse = { x:-999, y:-999, clicking:false };
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - r.left;
+  mouse.y = e.clientY - r.top;
+});
+canvas.addEventListener('mouseleave', () => { mouse.x = -999; });
+canvas.addEventListener('mousedown',  () => { mouse.clicking = true; });
+canvas.addEventListener('mouseup',    () => { mouse.clicking = false; });
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (!state.running) return;
+  const r = canvas.getBoundingClientRect();
+  Array.from(e.changedTouches).forEach(t => {
+    mouse.x = t.clientX - r.left;
+    mouse.y = t.clientY - r.top;
+    mouse.clicking = true;
+    setTimeout(() => { mouse.clicking = false; }, 120);
+    tapAt(mouse.x, mouse.y);
+  });
+}, { passive:false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  const t = e.changedTouches[0];
+  mouse.x = t.clientX - r.left;
+  mouse.y = t.clientY - r.top;
+}, { passive:false });
+canvas.addEventListener('click', e => {
+  if (!state.running) return;
+  const r = canvas.getBoundingClientRect();
+  tapAt(e.clientX - r.left, e.clientY - r.top);
+});
+
+// ═══════════════════════════════════════════════════
+//  HUD
+// ═══════════════════════════════════════════════════
+function buildPips() {
+  const el = document.getElementById('health-pips');
+  el.innerHTML = '';
+  for (let i = 0; i < MAX_HP; i++) {
+    const p = document.createElement('div');
+    p.className = 'pip' + (i >= state.hp ? ' empty' : '');
+    p.id = 'pip' + i;
+    el.appendChild(p);
+  }
+}
+function updateHUD() {
+  document.getElementById('scoreDisplay').textContent = state.score;
+  document.getElementById('waveDisplay').textContent  = state.wave;
+  const s = Math.floor(state.elapsed / 1000);
+  document.getElementById('timeDisplay').textContent = Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+  for (let i = 0; i < MAX_HP; i++) {
+    const p = document.getElementById('pip' + i);
+    if (p) p.className = 'pip' + (i >= state.hp ? ' empty' : '');
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  SPAWN
+// ═══════════════════════════════════════════════════
+function edgePos() {
+  const edge = Math.floor(Math.random() * 4);
+  const pad = 30;
+  switch(edge) {
+    case 0: return { x: rnd(pad, W-pad), y: -pad };
+    case 1: return { x: W+pad,           y: rnd(pad, H-pad) };
+    case 2: return { x: rnd(pad, W-pad), y: H+pad };
+    default:return { x: -pad,            y: rnd(pad, H-pad) };
+  }
+}
+
+function spawnEnemy() {
+  const {x, y} = edgePos();
+  const spd = (BASE_SPEED + state.speedLevel * SPEED_SCALE + rnd(-0.3, 0.3)) * SCALE;
+  state.enemies.push({ x, y, speed:spd, wobble:rnd(0, Math.PI*2), type:'moto' });
+}
+
+function trySpawnAmbulance() {
+  if (state.elapsed - state.lastAmbu < AMBU_MIN_GAP) return;
+  if (Math.random() > AMBU_CHANCE) return;
+  state.lastAmbu = state.elapsed;
+  const {x, y} = edgePos();
+  const spd = (BASE_SPEED * 0.65 + rnd(-0.1, 0.1)) * SCALE; // más lenta
+  state.enemies.push({ x, y, speed:spd, wobble:rnd(0, Math.PI*2), type:'ambulance' });
+}
+
+// ═══════════════════════════════════════════════════
+//  PARTICLES
+// ═══════════════════════════════════════════════════
+function spawnParticles(x, y, color) {
+  for (let i = 0; i < 12; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = (1.5 + Math.random() * 3) * SCALE;
+    state.particles.push({
+      x, y, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd,
+      life: 1, size: (3 + Math.random() * 4) * SCALE, color
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  COLLISION
+// ═══════════════════════════════════════════════════
+function checkCollisions() {
+  state.enemies = state.enemies.filter(e => {
+    const dx = e.x - TX, dy = e.y - TY;
+    if (Math.sqrt(dx*dx + dy*dy) < truckR() + enemyR()) {
+      if (e.type === 'ambulance') {
+        // Curación
+        if (state.hp < MAX_HP) state.hp++;
+        spawnParticles(e.x, e.y, '#00E676');
+        sfxHeal();
+        flashHeal();
+      } else {
+        state.hp--;
+        spawnParticles(e.x, e.y, '#FF2D2D');
+        sfxHurt();
+        flashDamage();
+        if (state.hp <= 0) { gameOver(); return false; }
+      }
+      return false;
+    }
+    return true;
+  });
+}
+
+function flashDamage() {
+  canvas.classList.remove('damage-flash', 'heal-flash');
+  void canvas.offsetWidth;
+  canvas.classList.add('damage-flash');
+}
+function flashHeal() {
+  canvas.classList.remove('damage-flash', 'heal-flash');
+  void canvas.offsetWidth;
+  canvas.classList.add('heal-flash');
+}
+
+// ═══════════════════════════════════════════════════
+//  DIFFICULTY
+// ═══════════════════════════════════════════════════
+function tickDifficulty(dt) {
+  state.lastDiff += dt;
+  if (state.lastDiff >= DIFFICULTY_TICK) {
+    state.lastDiff -= DIFFICULTY_TICK;
+    state.wave++;
+    state.speedLevel++;
+    state.spawnInterval = Math.max(MIN_INTERVAL, state.spawnInterval - 130);
+    sfxWaveUp();
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  TAP / CLICK
+// ═══════════════════════════════════════════════════
+function tapAt(mx, my) {
+  let hit = false;
+  state.enemies = state.enemies.filter(en => {
+    const dx = en.x - mx, dy = en.y - my;
+    if (!hit && Math.sqrt(dx*dx + dy*dy) < hitR()) {
+      hit = true;
+      if (en.type === 'ambulance') {
+        // Tocar ambulancia la lleva hacia el camión más rápido — penalización leve
+        // (O podemos simplemente eliminarla y dar vida)
+        if (state.hp < MAX_HP) state.hp++;
+        spawnParticles(en.x, en.y, '#00E676');
+        sfxHeal();
+        flashHeal();
+        state.score += 5;
+      } else {
+        state.score += 10 + state.wave;
+        spawnParticles(en.x, en.y, '#FFD600');
+        sfxKill();
+      }
+      return false;
+    }
+    return true;
+  });
+}
+
+// ═══════════════════════════════════════════════════
+//  DRAW
+// ═══════════════════════════════════════════════════
+function drawBg() {
+  if (parkCanvas) ctx.drawImage(parkCanvas, 0, 0);
+}
+
+function drawRings() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(200,210,255,0.06)';
+  ctx.lineWidth = 1;
+  [90, 160, 240].forEach(r => {
+    ctx.beginPath(); ctx.arc(TX, TY, r * SCALE, 0, Math.PI*2); ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function drawTruck() {
+  ctx.save();
+  ctx.translate(TX, TY);
+  const grd = ctx.createRadialGradient(0, 0, 8, 0, 0, 68 * SCALE);
+  grd.addColorStop(0, 'rgba(255,220,0,0.16)');
+  grd.addColorStop(1, 'rgba(255,220,0,0)');
+  ctx.fillStyle = grd;
+  ctx.beginPath(); ctx.arc(0, 0, 68 * SCALE, 0, Math.PI*2); ctx.fill();
+  ctx.font = `${clamp(30, 58, 50*SCALE)}px serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🚛', 0, 0);
+  ctx.restore();
+}
+
+function drawEnemies(ts) {
+  state.enemies.forEach(e => {
+    const bob = Math.sin(ts * 0.005 + e.wobble) * 2;
+    ctx.save();
+    ctx.translate(e.x, e.y + bob);
+    if (e.type === 'ambulance') {
+      // halo verde pulsante
+      const pulse = 0.5 + 0.5 * Math.sin(ts * 0.008 + e.wobble);
+      const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 34 * SCALE);
+      halo.addColorStop(0, `rgba(0,230,118,${0.25 * pulse})`);
+      halo.addColorStop(1, 'rgba(0,230,118,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath(); ctx.arc(0, 0, 34 * SCALE, 0, Math.PI*2); ctx.fill();
+      ctx.font = `${clamp(20, 38, 28*SCALE)}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🚑', 0, 0);
+      // etiqueta +1
+      ctx.font = `bold ${clamp(8,14,11*SCALE)}px 'Barlow',sans-serif`;
+      ctx.fillStyle = '#00E676';
+      ctx.fillText('+VIDA', 0, -22 * SCALE);
+    } else {
+      ctx.font = `${clamp(22, 42, 32*SCALE)}px serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🛵', 0, 0);
+    }
+    ctx.restore();
+  });
+}
+
+function drawParticles() {
+  state.particles.forEach(p => {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle   = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+
+function drawDanger() {
+  const c = state.enemies.filter(e => e.type === 'moto').length;
+  if (c > 10) {
+    ctx.save();
+    ctx.font = `700 ${clamp(10,14,12*SCALE)}px 'Barlow',sans-serif`;
+    ctx.fillStyle = `rgba(255,45,45,${Math.min(1,(c-10)*0.07)})`;
+    ctx.textAlign = 'center';
+    ctx.fillText('⚠ ZONA PELIGROSA', W/2, H - 10 * SCALE);
+    ctx.restore();
+  }
+}
+
+function drawCursor() {
+  if (mouse.x < 0) return;
+  ctx.save();
+  ctx.translate(mouse.x, mouse.y);
+  ctx.rotate(mouse.clicking ? Math.PI/4 + 0.28 : Math.PI/4);
+  ctx.scale(mouse.clicking ? 0.82 : 1, mouse.clicking ? 0.82 : 1);
+  ctx.font = `${clamp(20,30,26*SCALE)}px serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('🔪', 0, 0);
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════
+//  GAME LOOP
+// ═══════════════════════════════════════════════════
+function gameLoop(ts) {
+  if (!state.running) return;
+
+  const dt = Math.min(ts - state.lastFrame, 80);
+  state.lastFrame = ts;
+  state.elapsed  += dt;
+
+  tickDifficulty(dt);
+
+  // Spawn enemigos
+  state.lastSpawn += dt;
+  if (state.lastSpawn >= state.spawnInterval) {
+    state.lastSpawn = 0;
+    spawnEnemy();
+    if (state.wave >= 3 && Math.random() < 0.35) spawnEnemy();
+    trySpawnAmbulance();
+  }
+
+  // Mover todos hacia el camión
+  state.enemies.forEach(e => {
+    const dx = TX - e.x, dy = TY - e.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist > 0) { e.x += (dx/dist)*e.speed; e.y += (dy/dist)*e.speed; }
+  });
+
+  // Partículas
+  state.particles.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.life -= 0.04; p.vx *= 0.92; p.vy *= 0.92;
+  });
+  state.particles = state.particles.filter(p => p.life > 0);
+
+  checkCollisions();
+
+  ctx.clearRect(0, 0, W, H);
+  drawBg();
+  drawRings();
+  drawEnemies(ts);
+  drawTruck();
+  drawParticles();
+  drawDanger();
+  drawCursor();
+  updateHUD();
+
+  state.animId = requestAnimationFrame(gameLoop);
+}
+
+// ═══════════════════════════════════════════════════
+//  GAME OVER
+// ═══════════════════════════════════════════════════
+function gameOver() {
+  state.running = false;
+  cancelAnimationFrame(state.animId);
+  sfxGameOver();
+  const s = Math.floor(state.elapsed / 1000);
+  document.getElementById('overlayIcon').textContent     = '💥';
+  document.getElementById('overlayTitle').textContent    = 'GAME OVER';
+  document.getElementById('overlaySubtitle').textContent = '¡Los motoconchos te agarraron!';
+  document.getElementById('finalScore').textContent      = state.score;
+  document.getElementById('finalTime').textContent       = Math.floor(s/60) + ':' + String(s%60).padStart(2,'0');
+  document.getElementById('finalWave').textContent       = state.wave;
+  document.getElementById('statsRow').style.display      = 'flex';
+  document.getElementById('startBtn').textContent        = 'REINICIAR';
+  document.getElementById('overlay').classList.remove('hidden');
+}
+
+// ═══════════════════════════════════════════════════
+//  START
+// ═══════════════════════════════════════════════════
+function startGame() {
+  ac();
+  startBgMusic();
+  cancelAnimationFrame(state.animId);
+  state = freshState();
+  state.running   = true;
+  state.lastFrame = performance.now();
+  buildPips();
+  document.getElementById('overlay').classList.add('hidden');
+  canvas.classList.remove('damage-flash', 'heal-flash');
+  state.animId = requestAnimationFrame(gameLoop);
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+
+// Boot
+resizeCanvas();
+buildPips();
+</script>
+</body>
+</html>
